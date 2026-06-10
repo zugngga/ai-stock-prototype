@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K-AI · 보유주식 연동 + 분석·주문 동선</title>
+<style>
+  :root{
+    --bg:#EEF1F5; --ink:#16181D; --muted:#8A909A; --sub:#5A606B; --line:#ECEEF1;
+    --blue:#2F6BFF; --blue-tint:#EEF3FE; --up:#F1404A; --green:#15B077;
+    --card:#F6F7FA; --screen:#FFFFFF;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;
+    color:var(--ink);-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 20px 56px;}
+  .head h1{font-size:24px;font-weight:700;margin:0 0 6px;letter-spacing:-.01em;}
+  .head p{font-size:14px;color:var(--muted);margin:0;line-height:1.5;}
+  .rail{display:flex;align-items:center;gap:0;margin:24px 0 8px;flex-wrap:wrap;}
+  .rdot{width:26px;height:26px;border-radius:50%;background:#fff;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--muted);transition:all .25s;flex:none;}
+  .rlab{font-size:12px;color:var(--muted);transition:color .25s;white-space:nowrap;}
+  .rline{width:20px;height:1.5px;background:var(--line);margin:0 7px;flex:none;}
+  .rnode{display:flex;align-items:center;gap:8px;}
+  .rnode.on .rdot{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .rnode.on .rlab{color:var(--ink);font-weight:600;}
+  .railnote{font-size:11.5px;color:var(--muted);margin:2px 0 18px;}
+  .stage{display:flex;flex-direction:column;align-items:center;}
+  .phone{width:362px;height:760px;background:#0b0d12;border-radius:46px;padding:11px;flex:none;position:relative;}
+  .screenWrap{width:100%;height:100%;background:var(--screen);border-radius:36px;overflow:hidden;position:relative;}
+  .scr{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateX(18px);pointer-events:none;transition:opacity .3s ease,transform .3s ease;}
+  .scr.active{opacity:1;transform:none;pointer-events:auto;}
+  @media (prefers-reduced-motion:reduce){.scr{transition:none}}
+  .statusbar{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:13px;font-weight:600;flex:none;}
+  .apphead{display:flex;align-items:center;gap:10px;padding:6px 16px 12px;flex:none;border-bottom:1px solid var(--line);}
+  .apphead .bk{font-size:20px;color:#16181D;cursor:pointer;line-height:1;}
+  .brand{display:flex;align-items:center;gap:7px;}
+  .brand .logo{width:24px;height:24px;border-radius:7px;background:var(--blue);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px;}
+  .brand b{font-size:15px;font-weight:700;}
+  .brand span{font-size:11px;color:var(--blue);font-weight:600;}
+  .body{flex:1;overflow-y:auto;padding:16px;}
+  .body::-webkit-scrollbar{width:0}
+  .msg{max-width:80%;padding:11px 13px;border-radius:16px;font-size:14px;line-height:1.5;margin-bottom:10px;}
+  .ai{background:var(--card);color:var(--ink);border-bottom-left-radius:5px;}
+  .me{background:var(--blue);color:#fff;margin-left:auto;border-bottom-right-radius:5px;}
+  .ts{font-size:11px;color:var(--muted);margin:-4px 4px 14px;}
+  .me + .ts{text-align:right;}
+  .btn{display:block;width:100%;border:none;border-radius:13px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;transition:filter .15s;}
+  .btn:active{filter:brightness(.95);}
+  .btn.primary{background:var(--blue);color:#fff;}
+  .btn.buy{background:var(--up);color:#fff;}
+  .btn.ghost{background:#fff;color:var(--blue);border:1.5px solid var(--blue);}
+  .btn.soft{background:var(--card);color:var(--ink);}
+  .btn:focus-visible{outline:3px solid #B9CEFF;outline-offset:2px;}
+  .btnrow{display:flex;gap:9px;}
+  .btnrow .btn{flex:1;}
+  .sheetTitle{font-size:19px;font-weight:700;margin:2px 0 4px;}
+  .sheetSub{font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.5;}
+  .infolist{background:var(--card);border-radius:14px;padding:6px 14px;margin-bottom:14px;}
+  .infolist .row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px;}
+  .infolist .row:last-child{border-bottom:none;}
+  .infolist .row .ic{width:30px;height:30px;border-radius:9px;background:var(--blue-tint);display:flex;align-items:center;justify-content:center;flex:none;}
+  .infolist small{color:var(--muted);font-size:12px;}
+  .trust{display:flex;gap:9px;align-items:flex-start;background:#F0FAF5;border:1px solid #CDEEDD;border-radius:12px;padding:11px 13px;margin-bottom:16px;}
+  .trust svg{flex:none;margin-top:1px;}
+  .trust p{margin:0;font-size:12.5px;color:#0E6B43;line-height:1.5;}
+  .selrow{display:flex;align-items:center;gap:12px;padding:15px 14px;border:1.5px solid var(--line);border-radius:14px;margin-bottom:10px;cursor:pointer;background:#fff;transition:border-color .15s,background .15s;}
+  .selrow .nm{font-size:14.5px;font-weight:600;}
+  .selrow .sub{font-size:12px;color:var(--muted);margin-top:2px;}
+  .selrow .ck{margin-left:auto;width:22px;height:22px;border-radius:7px;border:1.5px solid #CdD3DC;display:flex;align-items:center;justify-content:center;flex:none;color:#fff;}
+  .selrow.on{border-color:var(--blue);background:var(--blue-tint);}
+  .selrow.on .ck{background:var(--blue);border-color:var(--blue);}
+  .chips{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:18px;}
+  .chip{padding:9px 15px;border-radius:999px;border:1.5px solid var(--line);background:#fff;font-size:13.5px;font-weight:500;cursor:pointer;transition:all .15s;}
+  .chip.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;}
+
+  /* ---- analysis report ---- */
+  .comp{display:flex;gap:7px;align-items:flex-start;background:#FBF1E2;border:1px solid #EBD7AE;border-radius:10px;padding:8px 10px;margin-bottom:12px;}
+  .comp p{margin:0;font-size:11px;line-height:1.45;color:#7A5410;}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+  .pill{font-size:11px;font-weight:600;padding:5px 10px;border-radius:999px;}
+  .pill.blue{background:var(--blue-tint);color:#1E3A8A;}
+  .pill.gr{background:#EAF7EF;color:#0E6B43;}
+  .intro{font-size:13.5px;line-height:1.6;color:var(--ink);margin:0 0 14px;}
+  .intro b{color:var(--up);font-weight:700;}
+  .sec{font-size:14px;font-weight:700;color:var(--ink);margin:0 0 8px;display:flex;align-items:center;gap:6px;}
+  .code{font-size:11px;font-weight:700;color:var(--blue);background:var(--blue-tint);padding:2px 7px;border-radius:6px;}
+  .chart{background:#F7F9FC;border:1px dashed #C4D2EA;border-radius:12px;padding:12px;margin-bottom:14px;}
+  .chart .ct{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px;}
+  .chart .cn{font-size:11px;color:var(--muted);margin-top:7px;}
+  .rows2{margin-bottom:14px;}
+  .r2{display:flex;gap:9px;padding:9px 0;border-bottom:1px solid var(--line);}
+  .r2:last-child{border-bottom:none;}
+  .r2 .lb{flex:none;width:42px;font-size:12.5px;font-weight:700;color:var(--blue);}
+  .r2 .tx{font-size:12.5px;line-height:1.55;color:var(--sub);}
+  .r2 .tx b{color:var(--ink);}
+  .tgt{display:flex;gap:18px;}
+  .tgt .k{font-size:11px;color:var(--muted);display:block;margin-bottom:1px;}
+  .tgt .up{color:var(--up);font-weight:700;font-size:13px;}
+  .tgt .dn{color:var(--blue);font-weight:700;font-size:13px;}
+  .opin{background:var(--card);border-radius:12px;padding:12px 13px;margin-bottom:12px;}
+  .opin .t{font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:5px;}
+  .opin p{margin:0;font-size:12.5px;line-height:1.6;color:var(--sub);}
+  .warn{font-size:11.5px;font-style:italic;line-height:1.55;color:var(--muted);margin:0 0 14px;}
+  .buy{background:#FBEBED;border:1px solid #F3C2C8;border-radius:14px;padding:13px;margin-bottom:12px;}
+  .buy .h{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--up);margin-bottom:8px;}
+  .tri{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid var(--up);}
+  .buy .nm{font-size:14px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px;margin-bottom:6px;}
+  .buy .li{font-size:12.5px;color:var(--sub);margin:2px 0;}
+  .buy .li b{color:var(--up);font-weight:700;}
+  .foot{font-size:11px;color:var(--muted);line-height:1.5;margin:4px 2px 0;}
+
+  /* ---- order confirm ---- */
+  .ocard{border:1px solid var(--line);border-radius:14px;padding:6px 14px;margin-bottom:14px;}
+  .ocard .or{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px;}
+  .ocard .or:last-child{border-bottom:none;}
+  .ocard .or .k{color:var(--muted);}
+  .ocard .or .v{font-weight:600;color:var(--ink);}
+  .ocard .or .v.buy{color:var(--up);}
+  .onote{display:flex;gap:8px;align-items:flex-start;background:#FBF1E2;border:1px solid #EBD7AE;border-radius:11px;padding:10px 12px;margin-bottom:16px;}
+  .onote p{margin:0;font-size:12px;color:#7A5410;line-height:1.5;}
+  .okcheck{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:40px 24px;}
+  .okcheck .big{width:64px;height:64px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;}
+  .okcheck b{font-size:16px;font-weight:700;}
+  .okcheck span{font-size:13px;color:var(--muted);line-height:1.5;}
+  .banner{display:flex;align-items:center;gap:10px;background:#FFF6E6;border:1px solid #F2DFB0;border-radius:13px;padding:12px 13px;margin-bottom:14px;}
+  .banner p{margin:0;font-size:13px;color:#7A5410;flex:1;line-height:1.45;}
+  .banner button{border:none;background:var(--up);color:#fff;font-size:12.5px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;font-family:inherit;flex:none;}
+  .ctrls{display:flex;align-items:center;gap:16px;margin-top:22px;flex-wrap:wrap;}
+  .navbtn{border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:10px 18px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;color:var(--ink);}
+  .navbtn:disabled{opacity:.4;cursor:default;}
+  .navbtn:focus-visible{outline:3px solid #B9CEFF;outline-offset:2px;}
+  .pager{display:flex;gap:7px;align-items:center;}
+  .pager b{width:9px;height:9px;border-radius:50%;background:#CfD4DC;cursor:pointer;transition:all .2s;}
+  .pager b.on{background:var(--blue);width:24px;border-radius:5px;}
+  .reset{margin-left:auto;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;font-family:inherit;text-decoration:underline;}
+  .scrname{text-align:center;font-size:13px;color:var(--muted);margin-top:14px;font-weight:500;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>K-AI · 연동 → 분석 → 주문 동선</h1>
+    <p>보유 연동(세션 메모리) → 맞춤 분석 리포트 → 참고 시나리오 → Phase 2 주문 확인까지. 화면 버튼이나 ‹ › (← →)로 넘겨 보세요.</p>
+  </div>
+  <div class="rail" id="rail"></div>
+  <div class="railnote">* 단계 레일은 보유 연동 데이터 플로우 기준입니다. 주문 확인은 Phase 2(사용자 확인 후 체결) 동선입니다.</div>
+
+  <div class="stage">
+    <div class="phone"><div class="screenWrap" id="screens">
+
+      <!-- 0 채팅 진입 -->
+      <section class="scr" data-i="0">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk">‹</span><div class="brand"><span class="logo">K</span><b>K-AI</b><span>AI Beta</span></div></div>
+        <div class="body">
+          <div class="msg ai">안녕하세요. 시장·종목, 무엇이든 물어보세요.</div>
+          <div class="ts">오전 10:00</div>
+          <div class="msg me">내 삼성전자 지금 어때?</div>
+          <div class="ts">오전 10:01</div>
+          <div class="msg ai">맞춤으로 보려면 보유 계좌를 연동해 주세요. 평단·비중까지 반영해서 분석해 드려요.</div>
+          <div class="ts">오전 10:01</div>
+          <button class="btn primary" data-go="1">계좌 연동하기</button>
+        </div>
+      </section>
+
+      <!-- 1 연동 동의 -->
+      <section class="scr" data-i="1">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk" data-go="0">‹</span><div class="brand"><span class="logo">K</span><b>계좌 연동</b></div></div>
+        <div class="body" id="consentBody"></div>
+      </section>
+
+      <!-- 2 계좌 선택 -->
+      <section class="scr" data-i="2">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk" data-go="1">‹</span><div class="brand"><span class="logo">K</span><b>계좌 선택</b></div></div>
+        <div class="body">
+          <div class="sheetTitle">어떤 계좌를 분석할까요?</div>
+          <p class="sheetSub">여러 개 선택할 수 있어요. 계좌 성격에 맞춰 분석 기준이 달라져요.</p>
+          <div class="selrow on" data-sel><div><div class="nm">종합위탁 ···4821</div><div class="sub">국내주식 · 단기 매매</div></div><span class="ck">✓</span></div>
+          <div class="selrow" data-sel><div><div class="nm">개인연금저축 ···7130</div><div class="sub">장기 · 세제혜택</div></div><span class="ck">✓</span></div>
+          <div class="selrow" data-sel><div><div class="nm">퇴직연금 IRP ···0265</div><div class="sub">장기 · 안정 지향</div></div><span class="ck">✓</span></div>
+          <div class="selrow" data-sel><div><div class="nm">ISA ···9942</div><div class="sub">중기 · 비과세 한도</div></div><span class="ck">✓</span></div>
+          <button class="btn primary" data-go="3" style="margin-top:6px;">다음</button>
+        </div>
+      </section>
+
+      <!-- 3 종목 선택 -->
+      <section class="scr" data-i="3">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk" data-go="2">‹</span><div class="brand"><span class="logo">K</span><b>분석 종목</b></div></div>
+        <div class="body">
+          <div class="sheetTitle">분석할 종목을 골라 주세요</div>
+          <p class="sheetSub">종합위탁 계좌의 보유 종목이에요. (이 세션에서만 불러온 값)</p>
+          <div class="chips" id="stkChips">
+            <span class="chip">전체</span><span class="chip on">삼성전자</span><span class="chip">SK하이닉스</span><span class="chip">현대차</span><span class="chip">KODEX 200</span>
+          </div>
+          <button class="btn primary" data-go="4">이 종목 분석하기</button>
+        </div>
+      </section>
+
+      <!-- 4 맞춤 분석 리포트 -->
+      <section class="scr" data-i="4">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk" data-go="3">‹</span><div class="brand"><span class="logo">K</span><b>K-AI</b><span>AI Beta</span></div></div>
+        <div class="body">
+          <div class="msg me">내 삼성전자 지금 어때?</div>
+          <div class="ts">오전 10:02</div>
+          <div class="msg ai" style="max-width:100%;background:#fff;border:1px solid var(--line);padding:14px;">
+            <div class="comp">ⓘ&nbsp;<p>투자 정보 제공이며 투자 권유가 아닙니다. 최종 판단·주문은 본인 책임입니다.</p></div>
+            <div class="meta"><span class="pill blue">보유 기준 · 평단 291,000원 · 비중 31% · 12주</span><span class="pill gr">모멘텀 5.8 / 10 · 보통</span></div>
+            <p class="intro">삼성전자는 강력한 AI 모멘텀과 견고한 실적으로 중장기 상승 추세를 유지 중이에요. 다만 단기적으로 <b>5일선(331,500원)을 하회</b>하며 조정 국면에 들어섰어요.</p>
+            <div class="sec">삼성전자 <span class="code">005930</span></div>
+            <div class="chart">
+              <div class="ct">📈 실시간 차트</div>
+              <svg viewBox="0 0 300 64" width="100%" height="56" preserveAspectRatio="none">
+                <line x1="0" y1="30" x2="300" y2="30" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3 3"/>
+                <polyline points="0,50 30,44 60,48 90,32 120,20 150,15 180,25 210,38 240,34 270,42 300,36" fill="none" stroke="#2F6BFF" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+              <div class="cn">💡 005930 실시간 차트 임베드 영역 (클라이언트 렌더)</div>
+            </div>
+            <div class="rows2">
+              <div class="r2"><span class="lb">분석</span><span class="tx">2026년 1분기 <b>영업이익 57.2조원</b>으로 펀더멘털 견고. 단기 차익실현·레버리지 ETF 수급으로 5일선 아래 조정 중.</span></div>
+              <div class="r2"><span class="lb">전략</span><span class="tx">311,000원 수준에서 <b>20일선(304,000원)</b>을 지지선으로 본 분할 접근. 331,500원 회복 시 상승 탄력 재개 가능.</span></div>
+              <div class="r2"><span class="lb">레벨</span><span class="tx"><span class="tgt"><span><span class="k">참고 목표</span><span class="up">418,500원</span></span><span><span class="k">손절 기준</span><span class="dn">288,800원 (-5%)</span></span></span></span></div>
+            </div>
+            <div class="opin"><div class="t">종합 의견</div><p>기관 매수세 유입, 20일선 부근 지지 시도가 관찰돼요. 외국인 매도세로 단기 변동성은 주의가 필요해요. 추격보다 지지선 확인 후 분할 접근이 무난해 보여요.</p></div>
+            <p class="warn">유의: 레버리지 ETF 리밸런싱 매도 물량과 반도체 고점론 심리가 리스크 요인이에요. 손절 라인 준수가 중요해요.</p>
+            <div class="buy">
+              <div class="h"><span class="tri"></span> 참고 시나리오 (매수)</div>
+              <div class="nm">삼성전자 <span class="code">005930</span></div>
+              <div class="li">매수 비중 · <b>주문가능금액의 5%</b></div>
+              <div class="li">지지선 확인 후 분할 매수</div>
+              <button class="btn ghost" data-go="5" style="margin-top:10px;padding:11px;font-size:13.5px;">주문 화면에서 확인하기</button>
+            </div>
+            <p class="foot">보유 정보는 이 세션에서만 사용하고 저장하지 않아요. 외부 AI엔 종목·비중 같은 가명·집계 정보만 전달돼요.</p>
+          </div>
+          <div class="ts">오전 10:02</div>
+        </div>
+      </section>
+
+      <!-- 5 주문 확인 (Phase 2) -->
+      <section class="scr" data-i="5">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk" data-go="4">‹</span><div class="brand"><span class="logo">K</span><b>주문 확인</b></div></div>
+        <div class="body" id="orderBody"></div>
+      </section>
+
+      <!-- 6 다시 조회 -->
+      <section class="scr" data-i="6">
+        <div class="statusbar"><span>10:00</span><span>📶 🔋</span></div>
+        <div class="apphead"><span class="bk" data-go="4">‹</span><div class="brand"><span class="logo">K</span><b>K-AI</b><span>AI Beta</span></div></div>
+        <div class="body" id="reBody"></div>
+      </section>
+
+    </div></div>
+
+    <div class="ctrls">
+      <button class="navbtn" id="prev">‹ 이전</button>
+      <div class="pager" id="pager"></div>
+      <button class="navbtn" id="next">다음 ›</button>
+      <button class="reset" id="reset">처음부터</button>
+    </div>
+    <div class="scrname" id="scrname"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var N=7, idx=0;
+  var names=["채팅 진입 · 연동 안내","연동 동의 · 보유 조회","계좌 선택","종목 선택","맞춤 분석 리포트","주문 확인 (Phase 2)","다시 조회 · 최신 동기화"];
+  var stepMap=[[],[1],[3],[3],[4,5],[],[1]];
+  var steps=["세션 인증·보유 조회","세션 메모리 상주","계좌·종목 선택","가명 컨텍스트 질의","결과 표시"];
+
+  var CONSENT='<div class="sheetTitle">보유 계좌를 연동할게요</div><p class="sheetSub">분석할 때마다 최신 보유 정보를 안전하게 불러와요.</p>'
+    +'<div class="infolist"><div class="row"><span class="ic">📈</span><div>보유 종목 · 평균단가 · 보유 수량</div></div><div class="row"><span class="ic">🏦</span><div>계좌 특성 <small>(종합 · 연금 · 퇴직연금 · ISA)</small></div></div></div>'
+    +'<div class="trust"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5l8-3z" fill="#15B077"/><path d="M8.5 12l2.2 2.2L15.5 9.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><p>보유 정보는 기기에 저장하지 않아요. 조회할 때만 서버에서 불러와 이 세션에서만 쓰고, 외부 AI엔 종목·비중 같은 가명 정보만 전달해요.</p></div>'
+    +'<div class="btnrow"><button class="btn soft" data-go="0">취소</button><button class="btn primary" id="agreeBtn">동의하고 연동</button></div>';
+  var OKSTORE='<div class="okcheck"><div class="big"><svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><b>연동 완료</b><span>이제 조회할 때마다 최신 보유 정보를<br>불러와요. 기기에는 저장하지 않아요.</span></div>';
+
+  var ORDERFORM='<div class="sheetTitle">주문 확인</div><p class="sheetSub">AI 분석은 참고용이에요. 주문은 회원님의 결정과 책임으로 진행돼요.</p>'
+    +'<div class="ocard"><div class="or"><span class="k">구분</span><span class="v buy">매수</span></div>'
+    +'<div class="or"><span class="k">종목</span><span class="v">삼성전자 (005930)</span></div>'
+    +'<div class="or"><span class="k">주문 유형</span><span class="v">지정가</span></div>'
+    +'<div class="or"><span class="k">가격</span><span class="v">311,000원</span></div>'
+    +'<div class="or"><span class="k">수량</span><span class="v">5주</span></div>'
+    +'<div class="or"><span class="k">주문 금액</span><span class="v">1,555,000원</span></div></div>'
+    +'<div class="onote">ⓘ&nbsp;<p>이 비중·가격은 AI 참고 시나리오에서 가져온 값이에요. 수정하거나 취소할 수 있고, 확정해야 체결됩니다.</p></div>'
+    +'<div class="btnrow"><button class="btn soft" data-go="4">취소</button><button class="btn buy" id="buyBtn">매수 주문</button></div>';
+  var ORDEROK='<div class="okcheck"><div class="big"><svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><b>주문이 접수됐어요</b><span>삼성전자 5주 · 지정가 311,000원<br>체결 결과는 체결내역에서 확인할 수 있어요.</span></div><button class="btn ghost" data-go="6" style="margin-top:8px;">다시 조회 시나리오 보기</button>';
+
+  var REBANNER='<div class="banner"><p>방금 체결로 보유가 바뀌었어요. 최신 정보로 다시 분석할까요?</p><button id="refreshBtn">갱신</button></div><div class="msg ai">다시 들어올 때마다 서버에서 최신 보유를 불러와요. 따로 저장하지 않으니 항상 최신 기준이에요.</div><div class="ts">오전 11:30</div>';
+  var REOK='<div class="okcheck"><div class="big"><svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><b>최신 보유로 분석을 갱신했어요</b><span>변경분만 다시 불러와<br>이 세션 기준으로 업데이트했어요.</span></div>';
+
+  var rail=document.getElementById('rail');
+  steps.forEach(function(s,i){ if(i>0){var l=document.createElement('div');l.className='rline';rail.appendChild(l);} var n=document.createElement('div');n.className='rnode';n.dataset.step=(i+1);n.innerHTML='<div class="rdot">'+(i+1)+'</div><div class="rlab">'+s+'</div>';rail.appendChild(n); });
+  var railNodes=[].slice.call(rail.querySelectorAll('.rnode'));
+  var pager=document.getElementById('pager');
+  for(var i=0;i<N;i++){var b=document.createElement('b');b.dataset.p=i;pager.appendChild(b);}
+  var dots=[].slice.call(pager.querySelectorAll('b'));
+  var scrs=[].slice.call(document.querySelectorAll('.scr'));
+
+  function hi(arr){ railNodes.forEach(function(n){ n.classList.toggle('on', arr.indexOf(parseInt(n.dataset.step))>-1); }); }
+  function show(i){
+    idx=Math.max(0,Math.min(N-1,i));
+    scrs.forEach(function(s){s.classList.toggle('active', parseInt(s.dataset.i)===idx);});
+    dots.forEach(function(d){d.classList.toggle('on', parseInt(d.dataset.p)===idx);});
+    hi(stepMap[idx]);
+    document.getElementById('prev').disabled=idx===0;
+    document.getElementById('next').disabled=idx===N-1;
+    document.getElementById('scrname').textContent='화면 '+(idx+1)+' / '+N+' — '+names[idx];
+  }
+  function bindAgree(){ var a=document.getElementById('agreeBtn'); if(a) a.addEventListener('click',function(){ document.getElementById('consentBody').innerHTML=OKSTORE; hi([1,2]); setTimeout(function(){ if(idx===1) show(2); },1150); }); }
+  function bindBuy(){ var b=document.getElementById('buyBtn'); if(b) b.addEventListener('click',function(){ document.getElementById('orderBody').innerHTML=ORDEROK; }); }
+  function bindRefresh(){ var r=document.getElementById('refreshBtn'); if(r) r.addEventListener('click',function(){ document.getElementById('reBody').innerHTML=REOK; }); }
+  function resetSub(){
+    document.getElementById('consentBody').innerHTML=CONSENT; bindAgree();
+    document.getElementById('orderBody').innerHTML=ORDERFORM; bindBuy();
+    document.getElementById('reBody').innerHTML=REBANNER; bindRefresh();
+  }
+  function go(i){ resetSub(); show(i); }
+
+  document.addEventListener('click',function(e){ var t=e.target.closest('[data-go]'); if(t) go(parseInt(t.dataset.go)); });
+  document.querySelectorAll('[data-sel]').forEach(function(r){ r.addEventListener('click',function(){ r.classList.toggle('on'); }); });
+  var chips=document.getElementById('stkChips');
+  chips.addEventListener('click',function(e){ var c=e.target.closest('.chip'); if(!c)return; chips.querySelectorAll('.chip').forEach(function(x){x.classList.remove('on');}); c.classList.add('on'); });
+  document.getElementById('prev').addEventListener('click',function(){ go(idx-1); });
+  document.getElementById('next').addEventListener('click',function(){ go(idx+1); });
+  document.getElementById('reset').addEventListener('click',function(){ go(0); });
+  dots.forEach(function(d){ d.addEventListener('click',function(){ go(parseInt(d.dataset.p)); }); });
+  document.addEventListener('keydown',function(e){ if(e.key==='ArrowRight') go(idx+1); if(e.key==='ArrowLeft') go(idx-1); });
+
+  resetSub(); show(0);
+})();
+</script>
+</body>
+</html>
